@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Movie Night Spinner 🎬</title>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    background: hsl(250, 30%, 8%);
+    color: hsl(50, 20%, 95%);
+    font-family: system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+  h1 {
+    font-size: 2.2rem;
+    font-weight: 900;
+    color: hsl(45, 100%, 55%);
+    margin-bottom: 0.25rem;
+  }
+  .subtitle {
+    color: hsl(250, 10%, 55%);
+    text-align: center;
+    max-width: 28rem;
+    margin-bottom: 2rem;
+  }
+  .subtitle span { color: hsl(280, 60%, 55%); font-weight: 700; }
+  .wheel-container {
+    position: relative;
+    margin-bottom: 2rem;
+  }
+  .pointer {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%) translateY(-4px);
+    z-index: 10;
+    font-size: 2.2rem;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+    color: hsl(45, 100%, 55%);
+  }
+  .wheel-spin {
+    transition-timing-function: cubic-bezier(0.17, 0.67, 0.12, 0.99);
+  }
+  canvas {
+    border-radius: 50%;
+    box-shadow: 0 0 60px hsla(45, 100%, 55%, 0.3);
+  }
+  .spin-btn {
+    padding: 1rem 2.5rem;
+    border-radius: 9999px;
+    background: hsl(45, 100%, 55%);
+    color: hsl(250, 30%, 8%);
+    font-weight: 700;
+    font-size: 1.25rem;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.15s;
+    box-shadow: 0 0 30px hsla(45, 100%, 55%, 0.4);
+  }
+  .spin-btn:hover { transform: scale(1.05); }
+  .spin-btn:active { transform: scale(0.95); }
+  .spin-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .result {
+    margin-top: 2rem;
+    background: hsl(250, 25%, 12%);
+    border: 1px solid hsl(250, 20%, 20%);
+    border-radius: 1rem;
+    padding: 2rem;
+    text-align: center;
+    max-width: 26rem;
+    width: 100%;
+    box-shadow: 0 0 40px hsla(280, 60%, 55%, 0.2);
+    animation: bounceIn 0.5s ease-out;
+  }
+  .result-label { color: hsl(250, 10%, 55%); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 0.5rem; }
+  .result-winner { font-size: 2.2rem; font-weight: 900; color: hsl(45, 100%, 55%); margin-bottom: 1rem; }
+  .twist-box { background: hsl(250, 20%, 18%); border-radius: 0.75rem; padding: 1rem; }
+  .twist-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.15em; color: hsl(250, 10%, 55%); margin-bottom: 0.25rem; }
+  .twist-text { font-size: 1.1rem; font-weight: 600; }
+  .hidden { display: none; }
+  @keyframes bounceIn {
+    0% { opacity: 0; transform: scale(0.5); }
+    60% { transform: scale(1.05); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+</style>
+</head>
+<body>
+
+<h1>🎬 Movie Night Spinner</h1>
+<p class="subtitle">Can't decide who picks the movie? Spin the wheel — but watch out for the <span>twist</span>! 🌀</p>
+
+<div class="wheel-container">
+  <div class="pointer">▼</div>
+  <div id="wheelWrapper" class="wheel-spin">
+    <canvas id="wheel" width="400" height="400"></canvas>
+  </div>
+</div>
+
+<button class="spin-btn" id="spinBtn" onclick="spin()">🎬 SPIN THE WHEEL!</button>
+
+<div id="result" class="result hidden">
+  <p class="result-label">The movie picker is...</p>
+  <h2 class="result-winner" id="winnerName"></h2>
+  <div class="twist-box">
+    <p class="twist-label">🌀 THE TWIST</p>
+    <p class="twist-text" id="twistText"></p>
+  </div>
+</div>
+
+<script>
+const PLAYERS = [
+  { name: "Mark", emoji: "🎬" },
+  { name: "Gab", emoji: "🍿" },
+  { name: "David", emoji: "🎥" },
+  { name: "Pango", emoji: "🎞️" },
+];
+const COLORS = ["hsl(0,85%,60%)","hsl(45,100%,55%)","hsl(160,70%,45%)","hsl(280,60%,55%)"];
+const TWISTS = [
+  "🎲 Must pick a movie from a random genre!",
+  "⏰ Has only 30 seconds to decide!",
+  "🙈 Must pick a movie they've NEVER seen before!",
+  "👻 Must pick a movie from the horror genre!",
+  "😂 Must pick a comedy — no exceptions!",
+  "🎭 The person to their LEFT vetoes one choice first!",
+  "📅 Must pick a movie from before the year 2000!",
+  "🌍 Must pick a foreign language film!",
+  "🏆 Must pick an award-winning movie!",
+  "🔀 Everyone else votes between TWO picks!",
+  "📺 Picks a TV show episode instead of a movie!",
+  "🎵 Must pick a musical or movie with great soundtrack!",
+];
+
+let currentRotation = 0;
+let isSpinning = false;
+
+const canvas = document.getElementById("wheel");
+const dpr = window.devicePixelRatio || 1;
+canvas.width = 400 * dpr;
+canvas.height = 400 * dpr;
+canvas.style.width = "400px";
+canvas.style.height = "400px";
+const ctx = canvas.getContext("2d");
+ctx.scale(dpr, dpr);
+
+function drawWheel() {
+  const size = 400, center = 200, radius = 190;
+  const seg = (2 * Math.PI) / PLAYERS.length;
+  ctx.clearRect(0, 0, size, size);
+  PLAYERS.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.moveTo(center, center);
+    ctx.arc(center, center, radius, i * seg, (i + 1) * seg);
+    ctx.closePath();
+    ctx.fillStyle = COLORS[i];
+    ctx.fill();
+    ctx.strokeStyle = "hsl(250,30%,8%)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(center, center);
+    ctx.rotate(i * seg + seg / 2);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "hsl(250,30%,8%)";
+    ctx.font = "bold 24px system-ui, sans-serif";
+    ctx.fillText(p.emoji + " " + p.name, radius * 0.6, 6);
+    ctx.restore();
+  });
+  ctx.beginPath();
+  ctx.arc(center, center, 30, 0, 2 * Math.PI);
+  ctx.fillStyle = "hsl(250,25%,12%)";
+  ctx.fill();
+  ctx.strokeStyle = "hsl(45,100%,55%)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+drawWheel();
+
+function spin() {
+  if (isSpinning) return;
+  isSpinning = true;
+  document.getElementById("result").classList.add("hidden");
+  document.getElementById("spinBtn").disabled = true;
+  document.getElementById("spinBtn").textContent = "🎰 Spinning...";
+
+  const extraSpins = 5 + Math.random() * 5;
+  const randomAngle = Math.random() * 360;
+  const totalRotation = extraSpins * 360 + randomAngle;
+  currentRotation += totalRotation;
+
+  const wrapper = document.getElementById("wheelWrapper");
+  wrapper.style.transitionDuration = "4s";
+  wrapper.style.transform = "rotate(" + currentRotation + "deg)";
+
+  setTimeout(() => {
+    const normalizedAngle = (270 - (currentRotation % 360) + 360) % 360;
+    const segAngle = 360 / PLAYERS.length;
+    const winnerIndex = Math.floor(normalizedAngle / segAngle) % PLAYERS.length;
+    const winner = PLAYERS[winnerIndex];
+    const twist = TWISTS[Math.floor(Math.random() * TWISTS.length)];
+
+    document.getElementById("winnerName").textContent = winner.name + "! 🎉";
+    document.getElementById("twistText").textContent = twist;
+    document.getElementById("result").classList.remove("hidden");
+    document.getElementById("spinBtn").disabled = false;
+    document.getElementById("spinBtn").textContent = "🎬 SPIN THE WHEEL!";
+    isSpinning = false;
+
+    confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, colors: ["#ff5555","#ffcc00","#33cc77","#aa55ff"] });
+  }, 4000);
+}
+</script>
+</body>
+</html>
